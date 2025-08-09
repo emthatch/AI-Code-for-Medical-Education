@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Categorization Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drag-item {
+            transition: all 0.3s ease;
+            cursor: grab;
+        }
+        .drag-item:active {
+            cursor: grabbing;
+            transform: rotate(5deg) scale(1.05);
+        }
+        .drop-zone {
+            transition: all 0.3s ease;
+            min-height: 200px;
+        }
+        .drop-zone.drag-over {
+            background-color: #e0f2fe;
+            border-color: #0284c7;
+            transform: scale(1.02);
+        }
+        .correct-drop {
+            animation: correctPulse 0.6s ease-in-out;
+        }
+        .incorrect-drop {
+            animation: incorrectShake 0.6s ease-in-out;
+        }
+        @keyframes correctPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); background-color: #dcfce7; }
+        }
+        @keyframes incorrectShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        .progress-bar {
+            transition: width 0.5s ease-in-out;
+        }
+        .celebration {
+            animation: celebrate 1s ease-in-out;
+        }
+        @keyframes celebrate {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen p-4">
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">🏥 Medical Triage Game</h1>
+            <p class="text-lg text-gray-600">Drag dermatologic conditions to the correct urgency category</p>
+        </div>
+
+        <!-- Progress Section -->
+        <div class="bg-white rounded-xl shadow-lg p-6 mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold text-gray-800">Progress</h2>
+                <div class="text-lg font-bold text-indigo-600" id="score">Score: 0/12</div>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-4">
+                <div class="progress-bar bg-gradient-to-r from-green-400 to-blue-500 h-4 rounded-full" id="progressBar" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between text-sm text-gray-600 mt-2">
+                <span>Correct: <span id="correctCount" class="font-semibold text-green-600">0</span></span>
+                <span>Incorrect: <span id="incorrectCount" class="font-semibold text-red-600">0</span></span>
+                <span>Remaining: <span id="remainingCount" class="font-semibold text-blue-600">12</span></span>
+            </div>
+        </div>
+
+        <!-- Game Area -->
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <!-- Items to Categorize -->
+            <div class="lg:col-span-1">
+                <div class="bg-white rounded-xl shadow-lg p-6">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4 text-center">📋 Conditions</h3>
+                    <div id="itemsContainer" class="space-y-3">
+                        <!-- Items will be populated by JavaScript -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Drop Zones -->
+            <div class="lg:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Stable Category -->
+                <div class="drop-zone bg-green-50 border-3 border-green-200 rounded-xl p-6" data-category="stable">
+                    <div class="text-center mb-4">
+                        <div class="text-3xl mb-2">🟢</div>
+                        <h3 class="text-xl font-bold text-green-700">Stable</h3>
+                        <p class="text-sm text-green-600">Non-urgent, routine care</p>
+                    </div>
+                    <div class="dropped-items space-y-2 min-h-[150px]">
+                        <!-- Dropped items will appear here -->
+                    </div>
+                </div>
+
+                <!-- Urgent Category -->
+                <div class="drop-zone bg-yellow-50 border-3 border-yellow-200 rounded-xl p-6" data-category="urgent">
+                    <div class="text-center mb-4">
+                        <div class="text-3xl mb-2">🟡</div>
+                        <h3 class="text-xl font-bold text-yellow-700">Urgent</h3>
+                        <p class="text-sm text-yellow-600">Needs prompt attention</p>
+                    </div>
+                    <div class="dropped-items space-y-2 min-h-[150px]">
+                        <!-- Dropped items will appear here -->
+                    </div>
+                </div>
+
+                <!-- Life-threatening Category -->
+                <div class="drop-zone bg-red-50 border-3 border-red-200 rounded-xl p-6" data-category="life-threatening">
+                    <div class="text-center mb-4">
+                        <div class="text-3xl mb-2">🔴</div>
+                        <h3 class="text-xl font-bold text-red-700">Life-threatening</h3>
+                        <p class="text-sm text-red-600">Immediate intervention</p>
+                    </div>
+                    <div class="dropped-items space-y-2 min-h-[150px]">
+                        <!-- Dropped items will appear here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Feedback Area -->
+        <div id="feedbackArea" class="mt-8 text-center">
+            <!-- Feedback messages will appear here -->
+        </div>
+
+        <!-- Reset Button -->
+        <div class="text-center mt-8">
+            <button id="resetBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-xl transition-colors duration-300 shadow-lg">
+                🔄 Reset Game
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Game data
+        const conditions = [
+            { name: "Acne vulgaris", category: "stable", description: "Common teenage acne" },
+            { name: "Eczema flare", category: "stable", description: "Mild to moderate dermatitis" },
+            { name: "Psoriasis plaque", category: "stable", description: "Chronic skin condition" },
+            { name: "Seborrheic keratosis", category: "stable", description: "Benign skin growth" },
+            { name: "Cellulitis", category: "urgent", description: "Bacterial skin infection" },
+            { name: "Herpes zoster", category: "urgent", description: "Shingles outbreak" },
+            { name: "Severe allergic reaction", category: "urgent", description: "Widespread hives/swelling" },
+            { name: "Infected wound", category: "urgent", description: "Signs of spreading infection" },
+            { name: "Stevens-Johnson syndrome", category: "life-threatening", description: "Severe drug reaction" },
+            { name: "Toxic epidermal necrolysis", category: "life-threatening", description: "Severe skin sloughing" },
+            { name: "Anaphylaxis with rash", category: "life-threatening", description: "Systemic allergic reaction" },
+            { name: "Necrotizing fasciitis", category: "life-threatening", description: "Flesh-eating infection" }
+        ];
+
+        let gameState = {
+            correct: 0,
+            incorrect: 0,
+            total: conditions.length,
+            completed: []
+        };
+
+        // Initialize game
+        function initGame() {
+            const itemsContainer = document.getElementById('itemsContainer');
+            itemsContainer.innerHTML = '';
+            
+            // Shuffle conditions for variety
+            const shuffledConditions = [...conditions].sort(() => Math.random() - 0.5);
+            
+            shuffledConditions.forEach((condition, index) => {
+                const item = document.createElement('div');
+                item.className = 'drag-item bg-white border-2 border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md hover:border-indigo-300';
+                item.draggable = true;
+                item.dataset.category = condition.category;
+                item.dataset.name = condition.name;
+                item.innerHTML = `
+                    <div class="font-semibold text-gray-800 text-sm">${condition.name}</div>
+                    <div class="text-xs text-gray-600 mt-1">${condition.description}</div>
+                `;
+                
+                // Add drag event listeners
+                item.addEventListener('dragstart', handleDragStart);
+                item.addEventListener('dragend', handleDragEnd);
+                
+                itemsContainer.appendChild(item);
+            });
+
+            // Reset game state
+            gameState = { correct: 0, incorrect: 0, total: conditions.length, completed: [] };
+            updateProgress();
+            clearDropZones();
+        }
+
+        // Drag and drop handlers
+        function handleDragStart(e) {
+            e.dataTransfer.setData('text/plain', e.target.dataset.category);
+            e.dataTransfer.setData('application/json', JSON.stringify({
+                category: e.target.dataset.category,
+                name: e.target.dataset.name,
+                element: e.target.outerHTML
+            }));
+            e.target.style.opacity = '0.5';
+        }
+
+        function handleDragEnd(e) {
+            e.target.style.opacity = '1';
+        }
+
+        // Set up drop zones
+        document.querySelectorAll('.drop-zone').forEach(zone => {
+            zone.addEventListener('dragover', handleDragOver);
+            zone.addEventListener('drop', handleDrop);
+            zone.addEventListener('dragenter', handleDragEnter);
+            zone.addEventListener('dragleave', handleDragLeave);
+        });
+
+        function handleDragOver(e) {
+            e.preventDefault();
+        }
+
+        function handleDragEnter(e) {
+            e.preventDefault();
+            e.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(e) {
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+                e.currentTarget.classList.remove('drag-over');
+            }
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            e.currentTarget.classList.remove('drag-over');
+            
+            const data = JSON.parse(e.dataTransfer.getData('application/json'));
+            const dropZoneCategory = e.currentTarget.dataset.category;
+            const isCorrect = data.category === dropZoneCategory;
+            
+            // Create dropped item
+            const droppedItem = document.createElement('div');
+            droppedItem.innerHTML = data.element;
+            const itemElement = droppedItem.firstElementChild;
+            itemElement.draggable = false;
+            itemElement.classList.remove('drag-item', 'hover:shadow-md', 'hover:border-indigo-300');
+            itemElement.classList.add('cursor-default');
+            
+            // Add correct/incorrect styling
+            if (isCorrect) {
+                itemElement.classList.add('border-green-400', 'bg-green-50');
+                e.currentTarget.classList.add('correct-drop');
+                gameState.correct++;
+                showFeedback(`✅ Correct! ${data.name} is indeed ${dropZoneCategory}.`, 'success');
+            } else {
+                itemElement.classList.add('border-red-400', 'bg-red-50');
+                e.currentTarget.classList.add('incorrect-drop');
+                gameState.incorrect++;
+                showFeedback(`❌ Incorrect. ${data.name} should be in ${data.category}, not ${dropZoneCategory}.`, 'error');
+            }
+            
+            // Add to drop zone
+            e.currentTarget.querySelector('.dropped-items').appendChild(itemElement);
+            
+            // Remove from original container
+            const originalItem = document.querySelector(`[data-name="${data.name}"]`);
+            if (originalItem && originalItem.parentNode.id === 'itemsContainer') {
+                originalItem.remove();
+            }
+            
+            // Update progress
+            gameState.completed.push(data.name);
+            updateProgress();
+            
+            // Remove animation classes after animation
+            setTimeout(() => {
+                e.currentTarget.classList.remove('correct-drop', 'incorrect-drop');
+            }, 600);
+            
+            // Check if game is complete
+            if (gameState.completed.length === gameState.total) {
+                setTimeout(showGameComplete, 1000);
+            }
+        }
+
+        function showFeedback(message, type) {
+            const feedbackArea = document.getElementById('feedbackArea');
+            const feedback = document.createElement('div');
+            feedback.className = `inline-block px-6 py-3 rounded-lg font-semibold ${
+                type === 'success' ? 'bg-green-100 text-green-800 border border-green-300' : 
+                'bg-red-100 text-red-800 border border-red-300'
+            }`;
+            feedback.textContent = message;
+            
+            feedbackArea.innerHTML = '';
+            feedbackArea.appendChild(feedback);
+            
+            // Auto-remove feedback after 3 seconds
+            setTimeout(() => {
+                if (feedbackArea.contains(feedback)) {
+                    feedback.style.opacity = '0';
+                    setTimeout(() => feedback.remove(), 300);
+                }
+            }, 3000);
+        }
+
+        function updateProgress() {
+            const progressBar = document.getElementById('progressBar');
+            const scoreElement = document.getElementById('score');
+            const correctCount = document.getElementById('correctCount');
+            const incorrectCount = document.getElementById('incorrectCount');
+            const remainingCount = document.getElementById('remainingCount');
+            
+            const completed = gameState.completed.length;
+            const progress = (completed / gameState.total) * 100;
+            
+            progressBar.style.width = `${progress}%`;
+            scoreElement.textContent = `Score: ${gameState.correct}/${gameState.total}`;
+            correctCount.textContent = gameState.correct;
+            incorrectCount.textContent = gameState.incorrect;
+            remainingCount.textContent = gameState.total - completed;
+        }
+
+        function showGameComplete() {
+            const accuracy = Math.round((gameState.correct / gameState.total) * 100);
+            let message = '';
+            let emoji = '';
+            
+            if (accuracy >= 90) {
+                message = `Outstanding! ${accuracy}% accuracy - You're a triage expert! 🏆`;
+                emoji = '🎉';
+            } else if (accuracy >= 75) {
+                message = `Great job! ${accuracy}% accuracy - Well done! 👏`;
+                emoji = '🌟';
+            } else if (accuracy >= 60) {
+                message = `Good effort! ${accuracy}% accuracy - Keep practicing! 💪`;
+                emoji = '👍';
+            } else {
+                message = `${accuracy}% accuracy - Review the conditions and try again! 📚`;
+                emoji = '🤔';
+            }
+            
+            const feedbackArea = document.getElementById('feedbackArea');
+            feedbackArea.innerHTML = `
+                <div class="celebration bg-gradient-to-r from-purple-100 to-pink-100 border-2 border-purple-300 rounded-xl p-8 shadow-lg">
+                    <div class="text-6xl mb-4">${emoji}</div>
+                    <h2 class="text-2xl font-bold text-purple-800 mb-2">Game Complete!</h2>
+                    <p class="text-lg text-purple-700 mb-4">${message}</p>
+                    <div class="text-sm text-purple-600">
+                        Final Score: ${gameState.correct} correct, ${gameState.incorrect} incorrect
+                    </div>
+                </div>
+            `;
+        }
+
+        function clearDropZones() {
+            document.querySelectorAll('.dropped-items').forEach(zone => {
+                zone.innerHTML = '';
+            });
+            document.getElementById('feedbackArea').innerHTML = '';
+        }
+
+        // Reset button
+        document.getElementById('resetBtn').addEventListener('click', initGame);
+
+        // Initialize game on load
+        initGame();
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'96c9539be1b517d2',t:'MTc1NDc2NDI0Ni4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
